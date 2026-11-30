@@ -196,6 +196,9 @@ export default function AppAdminDashboard() {
     getAppBySlug(appSlug)
       .then((res) => {
         setApp(res.app);
+        if (res.app?.name) {
+          document.title = res.app.name;
+        }
       })
       .catch((err) => {
         console.error("App load error:", err);
@@ -313,6 +316,31 @@ export default function AppAdminDashboard() {
     }
   };
 
+  // Creates a user; if the email lives in another app, asks to move it here.
+  // Returns false when the user declines the transfer.
+  const createUserWithTransfer = async (
+    payload: { email: string; username: string; password: string; role: string },
+    label: string,
+  ): Promise<boolean> => {
+    try {
+      await createUser(payload);
+      return true;
+    } catch (err: any) {
+      if (err.status === 409 && err.code === "EMAIL_IN_OTHER_APP") {
+        const appsList = (err.apps ?? []).join(", ");
+        const ok = window.confirm(
+          `Tài khoản "${label}" đã tồn tại ở app khác (${appsList}).
+` +
+            `Bạn có muốn chuyển sang app này không? Tài khoản ở app cũ sẽ bị xóa.`,
+        );
+        if (!ok) return false;
+        await createUser({ ...payload, transfer: true });
+        return true;
+      }
+      throw err;
+    }
+  };
+
   const handleBulkUpload = async () => {
     if (!file) return;
     setImportLoading(true);
@@ -350,8 +378,12 @@ export default function AppAdminDashboard() {
 
           const syntheticEmail = `${rawAccount}@uni.edu.com`;
           try {
-            await createUser({ email: syntheticEmail, username, password, role });
-            successCount++;
+            const created = await createUserWithTransfer(
+              { email: syntheticEmail, username, password, role },
+              rawAccount,
+            );
+            if (created) successCount++;
+            else failCount++;
           } catch (error) {
             console.error(`Error creating account for ${rawAccount}:`, error);
             failCount++;
@@ -385,7 +417,11 @@ export default function AppAdminDashboard() {
     const syntheticEmail = `${account.trim()}@uni.edu.com`;
     const displayName = username.trim() || account.trim();
     try {
-      await createUser({ email: syntheticEmail, username: displayName, password, role });
+      const created = await createUserWithTransfer(
+        { email: syntheticEmail, username: displayName, password, role },
+        account.trim(),
+      );
+      if (!created) return;
       setCreateOpen(false);
       setCreateForm({ account: "", username: "", password: "", role: "student" });
       toast({

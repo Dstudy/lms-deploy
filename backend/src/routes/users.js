@@ -50,7 +50,7 @@ router.get('/:id', requireAuth, async (req, res) => {
 
 // POST /api/users — create a user (admin only)
 router.post('/', requireAdmin, async (req, res) => {
-  const { email, username, password, role } = req.body;
+  const { email, username, password, role, transfer } = req.body;
   const appId = req.user.appId;
 
   if (!email || !username || !password) {
@@ -70,14 +70,45 @@ router.post('/', requireAdmin, async (req, res) => {
       return res.status(409).json({ error: 'An account with that email already exists in this app' });
     }
 
+    // Same email registered in other apps: ask the client to confirm a transfer
+    const [others] = await pool.execute(
+      `SELECT u.id, a.name AS app_name FROM user_profiles u
+       JOIN apps a ON a.id = u.app_id
+       WHERE u.email = ? AND u.app_id <> ?`,
+      [email, appId]
+    );
+    if (others.length > 0 && !transfer) {
+      return res.status(409).json({
+        error: 'An account with that email exists in another app',
+        code: 'EMAIL_IN_OTHER_APP',
+        apps: others.map((o) => o.app_name),
+      });
+    }
+
     const id = uuidv4();
     const passwordHash = await bcrypt.hash(password, 10);
     const userRole = role === 'admin' ? 'admin' : 'student';
 
-    await pool.execute(
-      'INSERT INTO user_profiles (id, username, email, role, app_id, password_hash) VALUES (?, ?, ?, ?, ?, ?)',
-      [id, username, email, userRole, appId, passwordHash]
-    );
+    const conn = await pool.getConnection();
+    try {
+      await conn.beginTransaction();
+      if (others.length > 0) {
+        await conn.execute(
+          'DELETE FROM user_profiles WHERE email = ? AND app_id <> ?',
+          [email, appId]
+        );
+      }
+      await conn.execute(
+        'INSERT INTO user_profiles (id, username, email, role, app_id, password_hash) VALUES (?, ?, ?, ?, ?, ?)',
+        [id, username, email, userRole, appId, passwordHash]
+      );
+      await conn.commit();
+    } catch (txErr) {
+      await conn.rollback();
+      throw txErr;
+    } finally {
+      conn.release();
+    }
 
     return res.status(201).json({
       userProfile: { id, username, email, role: userRole, appId },

@@ -48,6 +48,9 @@ export default function AppStudentPage() {
     getAppBySlug(appSlug)
       .then((res) => {
         setApp(res.app);
+        if (res.app?.name) {
+          document.title = res.app.name;
+        }
       })
       .catch((err) => {
         console.error("App load error:", err);
@@ -99,7 +102,7 @@ export default function AppStudentPage() {
     const finalEmail = input.includes("@") ? input : `${input}@uni.edu.com`;
 
     try {
-      const loggedInUser = await loginWithEmailAndPassword(finalEmail, password);
+      const loggedInUser = await loginWithEmailAndPassword(finalEmail, password, appSlug);
       setUser(loggedInUser);
       setUsername(loggedInUser.username ?? "");
 
