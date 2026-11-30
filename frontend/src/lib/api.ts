@@ -126,6 +126,8 @@ async function apiFetch<T>(
     const body = await res.json().catch(() => ({}));
     const err: any = new Error((body as any).error ?? `HTTP ${res.status}`);
     err.status = res.status;
+    err.code = (body as any).code;
+    err.apps = (body as any).apps;
     throw err;
   }
 
@@ -136,11 +138,12 @@ async function apiFetch<T>(
 
 export async function loginWithEmailAndPassword(
   email: string,
-  password: string
+  password: string,
+  appSlug?: string
 ): Promise<StoredUser> {
   const data = await apiFetch<{ token: string; user: StoredUser }>(
     "/api/auth/login",
-    { method: "POST", body: JSON.stringify({ email, password }) },
+    { method: "POST", body: JSON.stringify({ email, password, appSlug }) },
     true
   );
   saveSession(data.token, data.user);
@@ -187,6 +190,7 @@ export async function createUser(payload: {
   username: string;
   password: string;
   role:     string;
+  transfer?: boolean;
 }): Promise<{ data: { userProfile: StoredUser } }> {
   const data = await apiFetch<{ userProfile: StoredUser }>("/api/users", {
     method: "POST",

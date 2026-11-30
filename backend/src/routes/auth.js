@@ -7,33 +7,37 @@ const router = express.Router();
 
 // POST /api/auth/login
 router.post('/login', async (req, res) => {
-  const { email, password } = req.body;
+  const { email, password, appSlug } = req.body;
 
   if (!email || !password) {
     return res.status(400).json({ error: 'email and password are required' });
   }
 
   try {
-    // Look up user by email only — no appSlug needed from the client
+    // The same email may exist in several apps (unique key is email + app_id).
+    // When the client knows the app, its account is tried first; the others stay as a
+    // fallback so the frontend can still redirect a user who opened the wrong app's URL.
     const [rows] = await pool.execute(
-      'SELECT id, username, email, role, app_id, password_hash FROM user_profiles WHERE email = ?',
-      [email]
+      'SELECT u.id, u.username, u.email, u.role, u.app_id, u.password_hash, a.slug ' +
+      'FROM user_profiles u JOIN apps a ON a.id = u.app_id WHERE u.email = ? ' +
+      'ORDER BY (a.slug = ?) DESC, u.created_at ASC',
+      [email, appSlug ?? '']
     );
 
-    if (rows.length === 0) {
-      return res.status(401).json({ error: 'Invalid email or password' });
+    let user = null;
+    for (const row of rows) {
+      if (await bcrypt.compare(password, row.password_hash)) {
+        user = row;
+        break;
+      }
     }
 
-    const user = rows[0];
-    const passwordMatch = await bcrypt.compare(password, user.password_hash);
-
-    if (!passwordMatch) {
+    if (!user) {
       return res.status(401).json({ error: 'Invalid email or password' });
     }
 
     const appId = user.app_id;
-    const [appRows] = await pool.execute('SELECT slug FROM apps WHERE id = ?', [appId]);
-    const slug = appRows[0]?.slug ?? 'default';
+    const slug = user.slug;
 
     const token = jwt.sign(
       { id: user.id, email: user.email, role: user.role, appId, appSlug: slug },
