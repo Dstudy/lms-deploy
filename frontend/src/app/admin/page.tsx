@@ -22,7 +22,8 @@ function UniversalAdminLogin() {
   // Check auth state — if already logged in as admin, redirect to their app's portal
   useEffect(() => {
     const unsubscribe = checkAuthState((user) => {
-      if (user && user.role === "admin" && user.appSlug) {
+      const slug = new URLSearchParams(window.location.search).get("slug");
+      if (user && user.role === "admin" && user.appSlug && (!slug || slug === user.appSlug)) {
         router.push(`/${user.appSlug}/admin`);
       }
     });
@@ -38,7 +39,8 @@ function UniversalAdminLogin() {
     const finalEmail = inputEmail.includes("@") ? inputEmail : `${inputEmail}@uni.edu.com`;
 
     try {
-      const user = await loginWithEmailAndPassword(finalEmail, password);
+      const slug = new URLSearchParams(window.location.search).get("slug") ?? undefined;
+      const user = await loginWithEmailAndPassword(finalEmail, password, slug);
       if (user.role === "admin" && user.appSlug) {
         toast({
           title: "Admin Authenticated",

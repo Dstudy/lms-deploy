@@ -110,10 +110,7 @@ export default function AppStudentPage() {
       setPassword("");
 
       if (loggedInUser.role === "admin") {
-        router.push(`/${loggedInUser.appSlug ?? appSlug}/admin`);
-      } else if (loggedInUser.appSlug && loggedInUser.appSlug !== appSlug) {
-        // User belongs to a different classroom — redirect them there
-        router.push(`/${loggedInUser.appSlug}`);
+        router.push(`/${appSlug}/admin`);
       }
     } catch (err: any) {
       console.error("Login error:", err);
