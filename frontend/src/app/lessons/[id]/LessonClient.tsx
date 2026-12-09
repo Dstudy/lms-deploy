@@ -56,7 +56,7 @@ export default function LessonClient({ id }: { id: string }) {
   const [copiedLink, setCopiedLink] = useState(false);
 
   // ---------------- MODULE NAV ----------------
-  const [activeModule, setActiveModule] = useState<
+  const [selectedModule, setSelectedModule] = useState<
     "learn" | "speak" | "practice" | "communication"
   >("learn");
 
@@ -422,6 +422,8 @@ export default function LessonClient({ id }: { id: string }) {
   };
 
   // ---------------- MODULES ----------------
+  const hasWords = lesson.words.length > 0;
+  const activeModule = hasWords ? selectedModule : "communication";
   const tabs = [
     {
       id: "learn",
@@ -447,7 +449,8 @@ export default function LessonClient({ id }: { id: string }) {
       label: "Extra Practice",
       gradient: "from-violet-500 to-purple-600",
     },
-  ];
+  ] as const;
+  const visibleTabs = tabs.filter((tab) => hasWords || tab.id === "communication");
   return (
     <main className="relative min-h-screen overflow-x-hidden bg-gradient-to-br from-slate-50 via-white to-blue-50">
       {/* Background Glow */}
@@ -514,8 +517,11 @@ export default function LessonClient({ id }: { id: string }) {
         </div>
 
         {/* ---------------- MODULE NAV ---------------- */}
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6 md:mb-8">
-          {tabs.map((tab) => {
+        <div className={cn(
+          "grid gap-3 sm:gap-4 mb-6 md:mb-8",
+          hasWords ? "grid-cols-2 lg:grid-cols-4" : "grid-cols-1",
+        )}>
+          {visibleTabs.map((tab) => {
             const Icon = tab.icon;
 
             const isActive = activeModule === tab.id;
@@ -523,7 +529,7 @@ export default function LessonClient({ id }: { id: string }) {
             return (
               <button
                 key={tab.id}
-                onClick={() => setActiveModule(tab.id as any)}
+                onClick={() => setSelectedModule(tab.id)}
                 className={cn(
                   "relative overflow-hidden rounded-2xl sm:rounded-3xl border",
                   "transition-all duration-300",
@@ -821,7 +827,7 @@ export default function LessonClient({ id }: { id: string }) {
               text-base sm:text-lg
               shadow-lg
             "
-                onClick={() => setActiveModule("learn")}
+                onClick={() => setSelectedModule("learn")}
               >
                 HỌC TỪ VỰNG TRƯỚC
               </Button>
