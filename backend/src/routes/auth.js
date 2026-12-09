@@ -15,14 +15,18 @@ router.post('/login', async (req, res) => {
 
   try {
     // The same email may exist in several apps (unique key is email + app_id).
-    // When the client knows the app, its account is tried first; the others stay as a
-    // fallback so the frontend can still redirect a user who opened the wrong app's URL.
-    const [rows] = await pool.execute(
+    // When the client names an app, only that app's accounts are accepted; an account
+    // from another app is reported as invalid credentials.
+    const params = [email];
+    let sql =
       'SELECT u.id, u.username, u.email, u.role, u.app_id, u.password_hash, a.slug ' +
-      'FROM user_profiles u JOIN apps a ON a.id = u.app_id WHERE u.email = ? ' +
-      'ORDER BY (a.slug = ?) DESC, u.created_at ASC',
-      [email, appSlug ?? '']
-    );
+      'FROM user_profiles u JOIN apps a ON a.id = u.app_id WHERE u.email = ?';
+    if (appSlug) {
+      sql += ' AND a.slug = ?';
+      params.push(appSlug);
+    }
+    sql += ' ORDER BY u.created_at ASC';
+    const [rows] = await pool.execute(sql, params);
 
     let user = null;
     for (const row of rows) {
